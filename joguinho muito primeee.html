@@ -1,0 +1,863 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Batalha de Robôs 3D</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: Arial, sans-serif;
+            background-color: #0d1117;
+            color: #c9d1d9;
+            text-align: center;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none; /* Previne o zoom da página em dispositivos móveis */
+        }
+        #ui-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 100;
+        }
+        .ui-element {
+            position: absolute;
+            background: rgba(0, 0, 0, 0.6);
+            padding: 10px;
+            border-radius: 8px;
+            border: 1px solid #30363d;
+            box-shadow: 0 0 10px rgba(0, 255, 0, 0.2);
+            text-shadow: 0 0 5px #fff;
+            user-select: none;
+        }
+        #hud {
+            top: 10px;
+            left: 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+        .text {
+            color: #fff;
+            font-size: 14px;
+        }
+        #start-menu, #game-over-menu {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.9);
+            padding: 40px;
+            border-radius: 12px;
+            border: 2px solid #007bff;
+            box-shadow: 0 0 30px #007bff;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 20px;
+            pointer-events: auto;
+        }
+        h1 {
+            color: #007bff;
+            font-size: 2em;
+            text-shadow: 0 0 10px #007bff;
+        }
+        p {
+            margin: 0;
+            font-size: 1.2em;
+        }
+        button {
+            padding: 12px 24px;
+            font-size: 1em;
+            cursor: pointer;
+            background: #007bff;
+            color: white;
+            border: 2px solid #0056b3;
+            border-radius: 8px;
+            box-shadow: 0 5px #0056b3;
+            transition: transform 0.1s, box-shadow 0.1s;
+        }
+        button:active {
+            transform: translateY(2px);
+            box-shadow: 0 0 2px #0056b3;
+        }
+        #game-over-menu {
+            display: none;
+        }
+        canvas {
+            display: block;
+            touch-action: none;
+        }
+
+        /* Estilos para o joystick virtual */
+        #mobile-controls {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            display: none; /* Escondido por padrão */
+            pointer-events: none;
+        }
+        #joystick-container {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            width: 120px;
+            height: 120px;
+            background-color: rgba(255, 255, 255, 0.2);
+            border-radius: 50%;
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            pointer-events: auto;
+        }
+        #joystick-handle {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 60px;
+            height: 60px;
+            background-color: rgba(255, 255, 255, 0.7);
+            border-radius: 50%;
+        }
+        #fire-button {
+            position: absolute;
+            bottom: 30px;
+            right: 30px;
+            width: 80px;
+            height: 80px;
+            background-color: #dc3545;
+            border-radius: 50%;
+            border: 2px solid #b21f2d;
+            box-shadow: 0 5px #b21f2d;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: bold;
+            font-size: 1.5em;
+            pointer-events: auto;
+            transition: transform 0.1s, box-shadow 0.1s;
+        }
+        #fire-button:active {
+            transform: translateY(2px);
+            box-shadow: 0 0 2px #b21f2d;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="ui-container">
+        <div id="start-menu" class="ui-element">
+            <h1>Batalha de Robôs 3D</h1>
+            <p>Selecione seu modo de câmera.</p>
+            <button onclick="startGame(false)">Terceira Pessoa</button>
+            <button onclick="startGame(true)">Primeira Pessoa</button>
+        </div>
+
+        <div id="hud" class="ui-element">
+            <div class="text">Vida: <span id="health-display"></span></div>
+            <div class="text">Pontos: <span id="score-display">0</span></div>
+            <div class="text">Tempo: <span id="time-display">0</span>s</div>
+        </div>
+        
+        <div id="game-over-menu" class="ui-element">
+            <h1>Fim de Jogo!</h1>
+            <p>Você sobreviveu por <span id="final-time">0</span> segundos.</p>
+            <p>Sua pontuação final foi: <span id="final-score">0</span> pontos.</p>
+            <button onclick="window.location.reload()">Jogar Novamente</button>
+        </div>
+
+        <div id="mobile-controls">
+            <div id="joystick-container">
+                <div id="joystick-handle"></div>
+            </div>
+            <div id="fire-button">Fogo</div>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/tone@14.7.58/build/Tone.js"></script>
+
+    <script>
+        // Variáveis de estado do jogo
+        let isFirstPerson = false;
+        let playerHealth = 100;
+        let playerScore = 0;
+        let gameTime = 0;
+        let enemiesDefeated = 0;
+        let isGameOver = false;
+        let lastShootTime = 0;
+        const shootCooldown = 200; // Tempo de espera em milissegundos
+        let cameraShakeIntensity = 0; // Intensidade do tremor da câmera
+        let clock = new THREE.Clock(); // Para controlar o tempo da animação
+
+        // Elementos da interface
+        const startMenu = document.getElementById('start-menu');
+        const gameOverMenu = document.getElementById('game-over-menu');
+        const hud = document.getElementById('hud');
+        const healthDisplay = document.getElementById('health-display');
+        const scoreDisplay = document.getElementById('score-display');
+        const timeDisplay = document.getElementById('time-display');
+        const finalTimeDisplay = document.getElementById('final-time');
+        const finalScoreDisplay = document.getElementById('final-score');
+        const mobileControls = document.getElementById('mobile-controls');
+
+        // Variáveis do Three.js
+        let scene, camera, renderer;
+        let playerGroup; // O grupo principal do jogador, que inclui o modelo detalhado
+        let enemies = [];
+        let bullets = [];
+        let energyCapsules = [];
+        let particles = []; // Array para as partículas de explosão
+        
+        // Objeto para rastrear o estado das teclas e do joystick virtual
+        let inputState = {
+            keys: {},
+            touch: {
+                active: false,
+                start: { x: 0, y: 0 },
+                current: { x: 0, y: 0 },
+                moveVector: new THREE.Vector2()
+            },
+            gamepad: null
+        };
+
+        // Configurações de som com Tone.js
+        let laserSynth, explosionSynth;
+
+        // Constantes do jogo
+        const ENEMY_HEALTH = 100;
+        const BOSS_HEALTH = 200;
+        const PLAYER_SPEED = 0.1;
+        const ENEMY_SPEED = 0.05;
+        const BOSS_SPEED = 0.07;
+        const BULLET_SPEED = 0.3;
+        const ENERGY_HEAL = 25;
+        const PLAYER_DAMAGE = 5;
+        const BOSS_DAMAGE = 20;
+        const SPAWN_INTERVAL = 2000; // 2 segundos
+
+        // Cria um modelo de robô detalhado
+        function createRobotModel(color) {
+            const group = new THREE.Group();
+
+            // Corpo principal
+            const bodyGeometry = new THREE.BoxGeometry(0.8, 1, 0.8);
+            const bodyMaterial = new THREE.MeshStandardMaterial({ color: color, metalness: 0.8, roughness: 0.2, emissive: 0x000000 });
+            const body = new THREE.Mesh(bodyGeometry, bodyMaterial);
+            group.add(body);
+
+            // Cabeça
+            const headGeometry = new THREE.BoxGeometry(0.6, 0.6, 0.6);
+            const headMaterial = new THREE.MeshStandardMaterial({ color: color, metalness: 0.8, roughness: 0.2, emissive: 0x000000 });
+            const head = new THREE.Mesh(headGeometry, headMaterial);
+            head.position.y = 0.8;
+            group.add(head);
+
+            // Braços
+            const armGeometry = new THREE.BoxGeometry(0.2, 0.8, 0.2);
+            const armMaterial = new THREE.MeshStandardMaterial({ color: color, metalness: 0.8, roughness: 0.2, emissive: 0x000000 });
+
+            const leftArm = new THREE.Mesh(armGeometry, armMaterial);
+            leftArm.position.set(-0.5, 0, 0);
+            group.add(leftArm);
+
+            const rightArm = new THREE.Mesh(armGeometry, armMaterial);
+            rightArm.position.set(0.5, 0, 0);
+            group.add(rightArm);
+            
+            // Pernas
+            const legGeometry = new THREE.BoxGeometry(0.3, 0.8, 0.3);
+            const legMaterial = new THREE.MeshStandardMaterial({ color: color, metalness: 0.8, roughness: 0.2, emissive: 0x000000 });
+            
+            const leftLeg = new THREE.Mesh(legGeometry, legMaterial);
+            leftLeg.position.set(-0.25, -0.9, 0);
+            group.add(leftLeg);
+
+            const rightLeg = new THREE.Mesh(legGeometry, legMaterial);
+            rightLeg.position.set(0.25, -0.9, 0);
+            group.add(rightLeg);
+
+            // Armazena as partes para animação
+            group.userData.leftArm = leftArm;
+            group.userData.rightArm = rightArm;
+            group.userData.leftLeg = leftLeg;
+            group.userData.rightLeg = rightLeg;
+
+            return group;
+        }
+
+        // Inicializa a cena 3D
+        function init() {
+            // Configura a cena, câmera e renderizador
+            scene = new THREE.Scene();
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setClearColor(0x0d1117);
+            document.body.appendChild(renderer.domElement);
+
+            // Inicializa os sons
+            try {
+                laserSynth = new Tone.PolySynth(Tone.Synth, {
+                    oscillator: { type: "square" },
+                    envelope: { attack: 0.01, decay: 0.1, sustain: 0.05, release: 0.1 }
+                }).toDestination();
+                
+                explosionSynth = new Tone.NoiseSynth({
+                    noise: { type: "white" },
+                    envelope: { attack: 0.01, decay: 0.2, sustain: 0, release: 0.05 }
+                }).toDestination();
+            } catch (e) {
+                console.error("Erro ao inicializar o áudio:", e);
+            }
+
+            // Adiciona iluminação para um efeito mais realista
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.3);
+            scene.add(ambientLight);
+            const directionalLight = new THREE.DirectionalLight(0xffffff, 0.7);
+            directionalLight.position.set(5, 10, 7.5);
+            scene.add(directionalLight);
+
+            // Cria o chão (um plano grande para simular um mapa infinito)
+            const groundGeometry = new THREE.PlaneGeometry(500, 500);
+            const groundMaterial = new THREE.MeshLambertMaterial({ color: 0x161b22 });
+            const ground = new THREE.Mesh(groundGeometry, groundMaterial);
+            ground.rotation.x = -Math.PI / 2;
+            ground.position.y = -0.5;
+            scene.add(ground);
+            
+            // Adiciona uma grade ao chão para um efeito visual melhor
+            const gridHelper = new THREE.GridHelper(500, 500, 0x444444, 0x444444);
+            gridHelper.position.y = -0.49;
+            scene.add(gridHelper);
+
+            // Cria o robô do jogador com o novo modelo
+            playerGroup = createRobotModel(0x007bff);
+            playerGroup.position.y = 0.5;
+            scene.add(playerGroup);
+
+            // Posição inicial da câmera para a visão em terceira pessoa
+            camera.position.set(0, 5, 15);
+            camera.lookAt(playerGroup.position);
+
+            // Adiciona ouvintes de eventos para múltiplos dispositivos
+            document.addEventListener('keydown', onKeyDown);
+            document.addEventListener('keyup', onKeyUp);
+            document.addEventListener('mousemove', onMouseMove);
+            document.addEventListener('mousedown', onMouseDown);
+            document.addEventListener('touchstart', onTouchStart, { passive: false });
+            document.addEventListener('touchmove', onTouchMove, { passive: false });
+            document.addEventListener('touchend', onTouchEnd);
+            window.addEventListener('resize', onWindowResize);
+            document.addEventListener('visibilitychange', handleVisibilityChange);
+            window.addEventListener("gamepadconnected", (e) => {
+                console.log("Gamepad conectado:", e.gamepad.id);
+                inputState.gamepad = e.gamepad;
+            });
+            window.addEventListener("gamepaddisconnected", (e) => {
+                console.log("Gamepad desconectado:", e.gamepad.id);
+                inputState.gamepad = null;
+            });
+        }
+
+        // Cria uma barra de vida visual para os inimigos
+        function createHealthBar(maxHealth) {
+            const geometry = new THREE.PlaneGeometry(1, 0.1);
+            const material = new THREE.MeshBasicMaterial({ color: 0x00ff00 });
+            const healthBar = new THREE.Mesh(geometry, material);
+            healthBar.position.y = 1.5; // Posição acima do robô
+            return healthBar;
+        }
+
+        // Atualiza a barra de vida de um robô
+        function updateHealthBar(healthBar, currentHealth, maxHealth) {
+            const healthRatio = Math.max(0, currentHealth / maxHealth);
+            healthBar.scale.x = healthRatio;
+            healthBar.material.color.setHex(healthRatio > 0.5 ? 0x00ff00 : healthRatio > 0.2 ? 0xffff00 : 0xff0000);
+        }
+
+        // Manipula o redimensionamento da janela
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        // Manipula o estado do jogo quando a aba muda de visibilidade
+        function handleVisibilityChange() {
+            if (document.hidden) {
+                // Pausar o jogo se a aba não estiver ativa
+            } else {
+                // Retomar o jogo
+            }
+        }
+        
+        // Manipula o movimento do mouse para a mira
+        function onMouseMove(event) {
+            if (isGameOver) return;
+            // Apenas para mouse, não toque ou gamepad
+            if (inputState.touch.active || inputState.gamepad) return;
+
+            // Para visão em terceira pessoa, o robô vira para o mouse
+            if (!isFirstPerson) {
+                const mouseX = (event.clientX / window.innerWidth) * 2 - 1;
+                const mouseY = -(event.clientY / window.innerHeight) * 2 + 1;
+                
+                const raycaster = new THREE.Raycaster();
+                raycaster.setFromCamera(new THREE.Vector2(mouseX, mouseY), camera);
+                const intersects = raycaster.intersectObject(scene.children.find(obj => obj.geometry instanceof THREE.PlaneGeometry));
+
+                if (intersects.length > 0) {
+                    const intersectPoint = intersects[0].point;
+                    playerGroup.lookAt(intersectPoint.x, playerGroup.position.y, intersectPoint.z);
+                }
+            } else {
+                // Para visão em primeira pessoa, o mouse gira a câmera
+                const rotationSpeed = 0.005;
+                camera.rotation.y -= event.movementX * rotationSpeed;
+                camera.rotation.x -= event.movementY * rotationSpeed;
+                camera.rotation.x = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, camera.rotation.x));
+            }
+        }
+        
+        // Manipula o clique do mouse para atirar
+        function onMouseDown() {
+            if (isGameOver) return;
+            // Apenas para mouse
+            if (inputState.touch.active || inputState.gamepad) return;
+            shootBullet();
+        }
+
+        // Captura as teclas pressionadas para o movimento
+        function onKeyDown(event) {
+            inputState.keys[event.key.toLowerCase()] = true;
+            // Atira com a barra de espaço
+            if (event.key.toLowerCase() === ' ') {
+                shootBullet();
+            }
+        }
+
+        // Libera as teclas
+        function onKeyUp(event) {
+            inputState.keys[event.key.toLowerCase()] = false;
+        }
+
+        // Lógica para joystick virtual (toque)
+        const joystickContainer = document.getElementById('joystick-container');
+        const joystickHandle = document.getElementById('joystick-handle');
+
+        function onTouchStart(event) {
+            if (isGameOver) return;
+            // Se o toque for no joystick, ativa o controle por toque
+            if (event.target.id === 'joystick-container' || event.target.id === 'joystick-handle') {
+                inputState.touch.active = true;
+                const rect = joystickContainer.getBoundingClientRect();
+                inputState.touch.start.x = rect.left + rect.width / 2;
+                inputState.touch.start.y = rect.top + rect.height / 2;
+                event.preventDefault();
+            } else if (event.target.id === 'fire-button') {
+                shootBullet();
+                event.preventDefault();
+            }
+        }
+
+        function onTouchMove(event) {
+            if (isGameOver || !inputState.touch.active) return;
+            const touch = event.touches[0];
+            const dx = touch.clientX - inputState.touch.start.x;
+            const dy = touch.clientY - inputState.touch.start.y;
+            
+            const maxDistance = joystickContainer.offsetWidth / 2;
+            const distance = Math.min(Math.sqrt(dx * dx + dy * dy), maxDistance);
+            const angle = Math.atan2(dy, dx);
+            
+            joystickHandle.style.left = `${50 + (distance / maxDistance * 50) * Math.cos(angle)}%`;
+            joystickHandle.style.top = `${50 + (distance / maxDistance * 50) * Math.sin(angle)}%`;
+
+            inputState.touch.moveVector.set(Math.cos(angle) * (distance / maxDistance), Math.sin(angle) * (distance / maxDistance));
+            event.preventDefault();
+        }
+
+        function onTouchEnd() {
+            inputState.touch.active = false;
+            joystickHandle.style.left = '50%';
+            joystickHandle.style.top = '50%';
+            inputState.touch.moveVector.set(0, 0);
+        }
+
+        // Lógica de atirar
+        function shootBullet() {
+            const now = performance.now();
+            if (now - lastShootTime < shootCooldown) {
+                return;
+            }
+            lastShootTime = now;
+
+            try {
+                laserSynth.triggerAttackRelease("C4", "8n");
+            } catch (e) { /* Silencia o erro de áudio */ }
+            
+            // Ativa o tremor da câmera
+            cameraShakeIntensity = 0.1;
+
+            const bulletGeometry = new THREE.SphereGeometry(0.1, 8, 8);
+            const bulletMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 2 });
+            const bullet = new THREE.Mesh(bulletGeometry, bulletMaterial);
+            
+            // Posiciona a bala
+            const bulletPosition = new THREE.Vector3();
+            playerGroup.getWorldPosition(bulletPosition);
+            bullet.position.copy(bulletPosition);
+            
+            // Define a direção da bala
+            const direction = new THREE.Vector3();
+            if (isFirstPerson) {
+                camera.getWorldDirection(direction);
+            } else {
+                // Mira na direção do movimento do joystick ou para a frente
+                if (inputState.touch.moveVector.length() > 0) {
+                     direction.set(inputState.touch.moveVector.x, 0, inputState.touch.moveVector.y).normalize();
+                } else if (inputState.gamepad && (Math.abs(inputState.gamepad.axes[0]) > 0.1 || Math.abs(inputState.gamepad.axes[1]) > 0.1)) {
+                    direction.set(inputState.gamepad.axes[0], 0, inputState.gamepad.axes[1]).normalize();
+                } else {
+                    playerGroup.getWorldDirection(direction);
+                }
+            }
+            
+            bullet.velocity = direction.multiplyScalar(BULLET_SPEED);
+            
+            scene.add(bullet);
+            bullets.push(bullet);
+        }
+        
+        // Cria um efeito de explosão com partículas
+        function createExplosion(position, color) {
+            try {
+                explosionSynth.triggerAttackRelease("4n");
+            } catch (e) { /* Silencia o erro de áudio */ }
+
+            const particleCount = 20;
+            const particleGeometry = new THREE.SphereGeometry(0.1, 8, 8);
+            const particleMaterial = new THREE.MeshBasicMaterial({ color: color, transparent: true, opacity: 1 });
+            
+            for (let i = 0; i < particleCount; i++) {
+                const particle = new THREE.Mesh(particleGeometry, particleMaterial.clone());
+                particle.position.copy(position);
+                
+                // Define uma velocidade aleatória para a explosão
+                particle.velocity = new THREE.Vector3(
+                    (Math.random() - 0.5) * 0.5,
+                    (Math.random() - 0.5) * 0.5,
+                    (Math.random() - 0.5) * 0.5
+                );
+                
+                scene.add(particle);
+                particles.push(particle);
+            }
+        }
+
+        // Inicia o jogo e define o modo de câmera
+        function startGame(firstPerson) {
+            isFirstPerson = firstPerson;
+            startMenu.style.display = 'none';
+            hud.style.display = 'flex';
+            
+            // Detecta o tipo de dispositivo
+            const isTouchDevice = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+            if (isTouchDevice) {
+                mobileControls.style.display = 'block';
+            }
+
+            if (isFirstPerson) {
+                playerGroup.visible = false;
+                camera.position.set(0, 0.5, 0);
+            } else {
+                playerGroup.visible = true;
+                camera.position.set(0, 5, 15);
+                camera.lookAt(playerGroup.position);
+            }
+            
+            gameLoop();
+            setInterval(spawnEnemy, SPAWN_INTERVAL);
+            setInterval(updateTime, 1000);
+            updateHealthDisplay();
+        }
+
+        // Cria um robô inimigo
+        function spawnEnemy() {
+            if (isGameOver) return;
+            const enemyGroup = createRobotModel(0x28a745);
+            
+            const spawnRadius = 100;
+            const angle = Math.random() * Math.PI * 2;
+            enemyGroup.position.set(
+                playerGroup.position.x + spawnRadius * Math.cos(angle),
+                0.5,
+                playerGroup.position.z + spawnRadius * Math.sin(angle)
+            );
+
+            // Adiciona a barra de vida ao inimigo
+            const healthBar = createHealthBar(ENEMY_HEALTH);
+            enemyGroup.add(healthBar);
+            
+            scene.add(enemyGroup);
+            enemies.push({ group: enemyGroup, health: ENEMY_HEALTH, isBoss: false, healthBar: healthBar });
+        }
+
+        // Cria um robô chefe
+        function spawnBoss() {
+            if (isGameOver) return;
+            const bossGroup = createRobotModel(0xdc3545);
+            
+            const spawnRadius = 100;
+            const angle = Math.random() * Math.PI * 2;
+            bossGroup.position.set(
+                playerGroup.position.x + spawnRadius * Math.cos(angle),
+                1,
+                playerGroup.position.z + spawnRadius * Math.sin(angle)
+            );
+            
+            // Adiciona a barra de vida ao chefe
+            const healthBar = createHealthBar(BOSS_HEALTH);
+            bossGroup.add(healthBar);
+
+            scene.add(bossGroup);
+            enemies.push({ group: bossGroup, health: BOSS_HEALTH, isBoss: true, healthBar: healthBar });
+        }
+
+        // Cria uma cápsula de energia
+        function spawnEnergyCapsule() {
+            const capsuleGeometry = new THREE.CylinderGeometry(0.3, 0.3, 1, 16);
+            const capsuleMaterial = new THREE.MeshStandardMaterial({ color: 0xffc107, emissive: 0xd39e00, emissiveIntensity: 1.5 });
+            const capsule = new THREE.Mesh(capsuleGeometry, capsuleMaterial);
+            
+            const spawnRadius = 50;
+            const angle = Math.random() * Math.PI * 2;
+            capsule.position.set(
+                playerGroup.position.x + spawnRadius * Math.cos(angle),
+                0.5,
+                playerGroup.position.z + spawnRadius * Math.sin(angle)
+            );
+            
+            scene.add(capsule);
+            energyCapsules.push({ mesh: capsule });
+        }
+
+        // Atualiza o tempo
+        function updateTime() {
+            if (!isGameOver) {
+                gameTime++;
+                timeDisplay.textContent = gameTime;
+            }
+        }
+        
+        // Atualiza a exibição da vida
+        function updateHealthDisplay() {
+            healthDisplay.textContent = Math.max(0, playerHealth);
+        }
+
+        // Lógica de fim de jogo
+        function endGame() {
+            isGameOver = true;
+            gameOverMenu.style.display = 'flex';
+            hud.style.display = 'none';
+            mobileControls.style.display = 'none';
+            finalTimeDisplay.textContent = gameTime;
+            finalScoreDisplay.textContent = playerScore;
+        }
+
+        // Loop principal do jogo
+        function gameLoop() {
+            if (isGameOver) return;
+
+            requestAnimationFrame(gameLoop);
+
+            // Aplica o tremor da câmera
+            if (cameraShakeIntensity > 0) {
+                const shakeX = (Math.random() - 0.5) * cameraShakeIntensity;
+                const shakeY = (Math.random() - 0.5) * cameraShakeIntensity;
+                const shakeZ = (Math.random() - 0.5) * cameraShakeIntensity;
+                camera.position.x += shakeX;
+                camera.position.y += shakeY;
+                camera.position.z += shakeZ;
+                cameraShakeIntensity *= 0.9; // Reduz a intensidade do tremor
+            }
+
+            // Animação dos braços e pernas
+            const delta = clock.getDelta();
+            const time = clock.elapsedTime;
+            const armRotation = Math.sin(time * 5) * 0.5; // Oscilação dos braços
+            const legRotation = Math.sin(time * 5 + Math.PI / 2) * 0.5; // Pernas com defasagem
+
+            playerGroup.userData.leftArm.rotation.x = armRotation;
+            playerGroup.userData.rightArm.rotation.x = -armRotation;
+            playerGroup.userData.leftLeg.rotation.x = legRotation;
+            playerGroup.userData.rightLeg.rotation.x = -legRotation;
+            
+            // Obtém a direção de movimento do jogador com base na entrada
+            const moveDirection = new THREE.Vector3();
+            let isMoving = false;
+
+            // Teclado
+            if (inputState.keys['w']) moveDirection.z -= 1;
+            if (inputState.keys['s']) moveDirection.z += 1;
+            if (inputState.keys['a']) moveDirection.x -= 1;
+            if (inputState.keys['d']) moveDirection.x += 1;
+            
+            // Joystick virtual
+            if (inputState.touch.moveVector.length() > 0) {
+                moveDirection.x = inputState.touch.moveVector.x;
+                moveDirection.z = inputState.touch.moveVector.y;
+            }
+
+            // Gamepad
+            const gamepads = navigator.getGamepads ? navigator.getGamepads() : [];
+            const gamepad = gamepads[0]; // Pega o primeiro gamepad conectado
+            if (gamepad) {
+                inputState.gamepad = gamepad;
+                const leftStickX = gamepad.axes[0];
+                const leftStickY = gamepad.axes[1];
+                
+                // Limiar para evitar "drift" no stick
+                if (Math.abs(leftStickX) > 0.1 || Math.abs(leftStickY) > 0.1) {
+                    moveDirection.x = leftStickX;
+                    moveDirection.z = leftStickY;
+                    isMoving = true;
+                }
+                
+                // Botão de atirar (ex: Botão 'A' ou 'X')
+                if (gamepad.buttons[0]?.pressed || gamepad.buttons[2]?.pressed) {
+                    shootBullet();
+                }
+            } else {
+                inputState.gamepad = null;
+            }
+
+            if (moveDirection.length() > 0) {
+                moveDirection.normalize().multiplyScalar(PLAYER_SPEED);
+                playerGroup.position.add(moveDirection);
+            }
+
+            // Move a câmera junto com o jogador
+            if (isFirstPerson) {
+                camera.position.copy(playerGroup.position);
+                camera.position.y += 0.5;
+            } else {
+                const cameraOffset = new THREE.Vector3(0, 10, 15);
+                const cameraPosition = new THREE.Vector3();
+                playerGroup.localToWorld(cameraOffset.clone());
+                camera.position.lerp(playerGroup.position.clone().add(cameraOffset), 0.1);
+                camera.lookAt(playerGroup.position);
+            }
+            
+            // Movimento dos inimigos
+            enemies.forEach(enemy => {
+                const direction = new THREE.Vector3().subVectors(playerGroup.position, enemy.group.position).normalize();
+                const speed = enemy.isBoss ? BOSS_SPEED : ENEMY_SPEED;
+                enemy.group.position.add(direction.multiplyScalar(speed));
+                enemy.healthBar.lookAt(camera.position); // Mantém a barra de vida de frente para a câmera
+                
+                // Animação dos braços e pernas do inimigo
+                enemy.group.userData.leftArm.rotation.x = armRotation;
+                enemy.group.userData.rightArm.rotation.x = -armRotation;
+                enemy.group.userData.leftLeg.rotation.x = legRotation;
+                enemy.group.userData.rightLeg.rotation.x = -legRotation;
+
+                // Checa colisão com o jogador
+                const dist = playerGroup.position.distanceTo(enemy.group.position);
+                if (dist < 1.5) {
+                    playerHealth -= enemy.isBoss ? BOSS_DAMAGE : PLAYER_DAMAGE;
+                    updateHealthDisplay();
+                    if (playerHealth <= 0) {
+                        endGame();
+                    }
+                    createExplosion(enemy.group.position, enemy.isBoss ? 0xdc3545 : 0x28a745);
+                    scene.remove(enemy.group);
+                    const index = enemies.indexOf(enemy);
+                    if (index > -1) {
+                        enemies.splice(index, 1);
+                    }
+                }
+            });
+
+            // Move as balas e checa colisões
+            for (let i = bullets.length - 1; i >= 0; i--) {
+                const bullet = bullets[i];
+                bullet.position.add(bullet.velocity);
+
+                // Remove balas que saem da tela
+                if (bullet.position.distanceTo(playerGroup.position) > 200) {
+                    scene.remove(bullet);
+                    bullets.splice(i, 1);
+                    continue; 
+                }
+
+                // Checa colisão da bala com os inimigos
+                for (let j = enemies.length - 1; j >= 0; j--) {
+                    const enemy = enemies[j];
+                    if (bullet.position.distanceTo(enemy.group.position) < 1.5) { // Raio de colisão
+                        scene.remove(bullet);
+                        bullets.splice(i, 1);
+
+                        enemy.health -= 20; // Dano da bala
+                        const maxHealth = enemy.isBoss ? BOSS_HEALTH : ENEMY_HEALTH;
+                        updateHealthBar(enemy.healthBar, enemy.health, maxHealth);
+
+                        if (enemy.health <= 0) {
+                            createExplosion(enemy.group.position, enemy.isBoss ? 0xdc3545 : 0x28a745);
+                            scene.remove(enemy.group);
+                            enemies.splice(j, 1);
+
+                            playerScore += enemy.isBoss ? 50 : 10;
+                            enemiesDefeated++;
+                            scoreDisplay.textContent = playerScore;
+
+                            if (enemiesDefeated > 0 && enemiesDefeated % 10 === 0) {
+                                spawnBoss();
+                            }
+                            if (enemiesDefeated > 0 && enemiesDefeated % 5 === 0) {
+                                spawnEnergyCapsule();
+                            }
+                        }
+                        break; 
+                    }
+                }
+            }
+            
+            // Checa colisão do jogador com cápsulas de energia
+            for (let i = energyCapsules.length - 1; i >= 0; i--) {
+                const capsule = energyCapsules[i];
+                if (playerGroup.position.distanceTo(capsule.mesh.position) < 1.5) {
+                    playerHealth = Math.min(100, playerHealth + ENERGY_HEAL);
+                    updateHealthDisplay();
+                    scene.remove(capsule.mesh);
+                    energyCapsules.splice(i, 1);
+                }
+            }
+
+            // Anima as partículas de explosão
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const particle = particles[i];
+                particle.position.add(particle.velocity);
+                particle.velocity.y -= 0.01; // Simula gravidade
+                particle.material.opacity -= 0.02;
+
+                if (particle.material.opacity <= 0) {
+                    scene.remove(particle);
+                    particles.splice(i, 1);
+                }
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        // Inicia o jogo
+        init();
+    </script>
+</body>
+</html>
